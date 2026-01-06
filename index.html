@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PMGC 排名趋势图</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f7fa;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 5px;
+            text-align: center;
+        }
+        
+        .subtitle {
+            color: #7f8c8d;
+            margin-top: 0;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 800px;
+        }
+        
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            min-width: 180px;
+        }
+        
+        .filter-group label {
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #34495e;
+            font-size: 0.9em;
+        }
+        
+        select {
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #bdc3c7;
+            background-color: white;
+            font-size: 0.95em;
+        }
+        
+        #chart-container {
+            width: 100%;
+            height: 700px;
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            padding: 20px;
+            box-sizing: border-box;
+            margin-bottom: 20px;
+        }
+        
+        .footer-note {
+            margin-top: 10px;
+            color: #666;
+            font-size: 0.9em;
+            text-align: center;
+            max-width: 800px;
+            line-height: 1.5;
+        }
+        
+        .data-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 15px;
+            width: 100%;
+            max-width: 800px;
+        }
+        
+        .team-card {
+            background-color: white;
+            border-radius: 6px;
+            padding: 10px 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            min-width: 120px;
+            text-align: center;
+            border-left: 4px solid #3498db;
+        }
+        
+        .team-card h4 {
+            margin: 0 0 5px 0;
+            color: #2c3e50;
+        }
+        
+        .team-card p {
+            margin: 3px 0;
+            font-size: 0.85em;
+            color: #7f8c8d;
+        }
+        
+        .highlight {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+        
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            
+            #chart-container {
+                height: 500px;
+                padding: 10px;
+            }
+            
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .filter-group {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>PMGC 历年名次走势</h1>
+        <p class="subtitle">追踪各战队在PUBG Mobile全球冠军赛的表现趋势</p>
+        
+        <div class="controls">
+            <div class="filter-group">
+                <label for="yearFilter">显示年份范围</label>
+                <select id="yearFilter">
+                    <option value="all">全部年份 (2023-2025)</option>
+                    <option value="2023">2023年</option>
+                    <option value="2024">2024年</option>
+                    <option value="2025">2025年</option>
+                </select>
+            </div>
+            
+            <div class="filter-group">
+                <label for="teamFilter">显示队伍筛选</label>
+                <select id="teamFilter">
+                    <option value="all">全部队伍</option>
+                    <option value="top5">前5名队伍</option>
+                    <option value="improved">进步最明显队伍</option>
+                </select>
+            </div>
+        </div>
+        
+        <div id="chart-container"></div>
+        
+        <div class="data-summary" id="data-summary">
+            <!-- 动态生成的队伍摘要卡片 -->
+        </div>
+        
+        <div class="footer-note">
+            <p>* 注：Y轴数值越小代表名次越高（第1名为最佳）。空白处表示该年未参赛或无数据。</p>
+            <p>** 提示：点击图例中的队伍名称可以隐藏/显示该队伍的趋势线，点击数据点查看详细信息。</p>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // 初始化 ECharts 实例
+        var myChart = echarts.init(document.getElementById('chart-container'));
+        
+        // 准备数据
+        var rawData = {
+            "A7": [3, 11, 1],
+            "REG/RCB": [null, 2, 10],
+            "DK": [29, 1, 5],
+            "DRX": [null, 6, 6],
+            "INF": [20, 4, 18],
+            "DX": [5, 22, 7],
+            "RC": [22, null, 37.5], // 包含小数点数据
+            "AE": [33, 42, 8],
+            "VPE": [37, 31, 15],
+            "TT": [null, 13, 4],
+            "TIANBA": [37, 28, 31],
+            "WBG": [8, null, 17]
+        };
+
+        var years = ['2023', '2024', '2025'];
+        
+        // 生成队伍摘要信息
+        function generateTeamSummary() {
+            const summaryContainer = document.getElementById('data-summary');
+            summaryContainer.innerHTML = '';
+            
+            Object.keys(rawData).forEach(team => {
+                const data = rawData[team];
+                const validData = data.filter(d => d !== null);
+                
+                if (validData.length === 0) return;
+                
+                // 计算平均排名
+                const avgRank = (validData.reduce((a, b) => a + b, 0) / validData.length).toFixed(1);
+                
+                // 找出最佳排名
+                const bestRank = Math.min(...validData);
+                
+                // 找出最差排名
+                const worstRank = Math.max(...validData);
+                
+                // 判断趋势（进步/退步）
+                const firstRank = data.find(d => d !== null);
+                const lastRank = [...data].reverse().find(d => d !== null);
+                const trend = lastRank < firstRank ? '进步' : lastRank > firstRank ? '退步' : '持平';
+                
+                const card = document.createElement('div');
+                card.className = 'team-card';
+                card.innerHTML = `
+                    <h4>${team}</h4>
+                    <p>平均排名: <span class="highlight">${avgRank}</span></p>
+                    <p>最佳: ${bestRank} | 最差: ${worstRank}</p>
+                    <p>趋势: <span style="color:${trend === '进步' ? '#27ae60' : trend === '退步' ? '#e74c3c' : '#f39c12'}">${trend}</span></p>
+                `;
+                
+                // 点击卡片时高亮对应队伍
+                card.addEventListener('click', () => {
+                    myChart.dispatchAction({
+                        type: 'highlight',
+                        seriesName: team
+                    });
+                    
+                    // 滚动到图表
+                    document.getElementById('chart-container').scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                });
+                
+                summaryContainer.appendChild(card);
+            });
+        }
+        
+        // 生成图表系列
+        function generateSeries() {
+            var seriesList = [];
+            var colorPalette = [
+                '#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', 
+                '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#2f4554',
+                '#c23531', '#d48265'
+            ];
+            
+            var i = 0;
+            for (var key in rawData) {
+                seriesList.push({
+                    name: key,
+                    type: 'line',
+                    data: rawData[key],
+                    smooth: true, // 改为平滑曲线
+                    symbol: 'circle',
+                    symbolSize: 10,
+                    connectNulls: true, // 连接空数据点
+                    lineStyle: {
+                        width: 3,
+                        type: 'solid'
+                    },
+                    itemStyle: {
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    },
+                    endLabel: {
+                        show: true,
+                        formatter: '{a}',
+                        offset: [10, 0],
+                        fontSize: 12,
+                        fontWeight: 'bold'
+                    },
+                    label: {
+                        show: true,
+                        position: 'top',
+                        fontSize: 10,
+                        formatter: function(params) {
+                            return params.value !== null ? params.value : '';
+                        }
+                    },
+                    emphasis: {
+                        focus: 'series',
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    }
+                });
+                i++;
+            }
+            
+            return seriesList;
+        }
+        
+        // 配置项
+        var option = {
+            title: {
+                text: 'PMGC 队伍排名趋势图',
+                left: 'center',
+                textStyle: {
+                    fontSize: 20,
+                    fontWeight: 'bold',
+                    color: '#2c3e50'
+                },
+                subtext: '数据来源: PMGC 官方赛事结果',
+                subtextStyle: {
+                    fontSize: 12,
+                    color: '#7f8c8d'
+                }
+            },
+            tooltip: {
+                trigger: 'item',
+                formatter: function(params) {
+                    if (params.value === null) {
+                        return `${params.seriesName}<br/>${params.name}年: 未参赛/无数据`;
+                    }
+                    return `${params.seriesName}<br/>${params.name}年: <b>第 ${params.value} 名</b>`;
+                },
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                borderColor: '#bdc3c7',
+                textStyle: {
+                    color: '#2c3e50'
+                }
+            },
+            legend: {
+                data: Object.keys(rawData),
+                bottom: 0,
+                type: 'scroll',
+                textStyle: {
+                    fontSize: 11
+                },
+                pageIconColor: '#3498db',
+                pageTextStyle: {
+                    color: '#2c3e50'
+                }
+            },
+            grid: {
+                left: '3%',
+                right: '10%',
+                bottom: '15%',
+                top: '15%',
+                containLabel: true
+            },
+            xAxis: {
+                type: 'category',
+                boundaryGap: false,
+                data: years,
+                axisLine: { 
+                    show: true,
+                    lineStyle: {
+                        color: '#bdc3c7'
+                    }
+                },
+                axisTick: { 
+                    show: true,
+                    alignWithLabel: true
+                },
+                axisLabel: {
+                    color: '#7f8c8d',
+                    fontSize: 12
+                },
+                name: '年份',
+                nameLocation: 'middle',
+                nameGap: 30,
+                nameTextStyle: {
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: '#34495e'
+                }
+            },
+            yAxis: {
+                type: 'value',
+                inverse: true, // 反转 Y 轴，让 1 在最上面
+                min: 1,
+                max: 45,
+                name: '名次 (越上越高)',
+                nameLocation: 'end',
+                nameTextStyle: {
+                    fontSize: 13,
+                    fontWeight: 'bold',
+                    color: '#34495e'
+                },
+                axisLine: { 
+                    show: true,
+                    lineStyle: {
+                        color: '#bdc3c7'
+                    }
+                },
+                axisLabel: {
+                    color: '#7f8c8d',
+                    fontSize: 11,
+                    formatter: function(value) {
+                        return value % 5 === 0 ? value : '';
+                    }
+                },
+                splitLine: {
+                    lineStyle: {
+                        type: 'dashed',
+                        color: '#ecf0f1'
+                    }
+                }
+            },
+            series: generateSeries()
+        };
+        
+        // 使用配置项显示图表
+        myChart.setOption(option);
+        
+        // 生成队伍摘要
+        generateTeamSummary();
+        
+        // 响应式调整
+        window.addEventListener('resize', function() {
+            myChart.resize();
+        });
+        
+        // 筛选器事件监听
+        document.getElementById('yearFilter').addEventListener('change', function() {
+            // 这里可以实现根据年份筛选的功能
+            alert('年份筛选功能需根据具体需求实现');
+        });
+        
+        document.getElementById('teamFilter').addEventListener('change', function() {
+            // 这里可以实现根据队伍类型筛选的功能
+            alert('队伍筛选功能需根据具体需求实现');
+        });
+        
+        // 添加图表点击事件
+        myChart.on('click', function(params) {
+            console.log('点击了图表:', params);
+        });
+        
+        // 添加图例选择变化事件
+        myChart.on('legendselectchanged', function(params) {
+            console.log('图例选择变化:', params.selected);
+        });
+    </script>
+</body>
+</html>
